@@ -1,0 +1,95 @@
+{
+  "entities": {
+    "RoadHazard": {
+      "title": "RoadHazard",
+      "description": "Shared collaborative road hazard (pothole, workzone, subsidence, debris) detected via camera/sensors or reported manually.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "Firebase Auth UID of the reporting driver." },
+        "type": { "type": "string", "enum": ["POTHOLE", "WORKZONE", "SUBSIDENCE", "DEBRIS"], "description": "Category of road hazard." },
+        "severity": { "type": "string", "enum": ["LOW", "MODERATE", "SEVERE", "CRITICAL"], "description": "Severity level of the defect or workzone." },
+        "status": { "type": "string", "enum": ["ACTIVE", "RESOLVED"], "description": "Lifecycle status of the hazard." },
+        "visibility": { "type": "string", "enum": ["PUBLIC"], "description": "Collaborative map visibility." },
+        "latitude": { "type": "number", "description": "GPS latitude in decimal degrees." },
+        "longitude": { "type": "number", "description": "GPS longitude in decimal degrees." },
+        "roadName": { "type": "string", "description": "Road or sector label." },
+        "description": { "type": "string", "description": "Technical observation note." },
+        "confidence": { "type": "integer", "description": "Detection confidence percentage (0-100)." },
+        "confirmations": { "type": "integer", "description": "Number of driver confirmations." },
+        "source": { "type": "string", "enum": ["CAMERA_AUTO", "MANUAL_REPORT", "SENSOR_IMPACT"], "description": "Detection origin." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp on creation (FieldValue.serverTimestamp())." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp on last update (FieldValue.serverTimestamp())." }
+      },
+      "required": ["userId", "type", "severity", "status", "visibility", "latitude", "longitude", "roadName", "description", "confidence", "confirmations", "source", "createdAt", "updatedAt"]
+    },
+    "AlertConfig": {
+      "title": "AlertConfig",
+      "description": "Private user alert recipients and safety threshold settings.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "Owner Firebase Auth UID." },
+        "smsPhone": { "type": "string", "description": "Emergency/authority SMS phone number." },
+        "emailAddress": { "type": "string", "description": "Local authority or fleet email address." },
+        "workzonePhone": { "type": "string", "description": "Workzone supervisor SMS number." },
+        "workzoneEmail": { "type": "string", "description": "Workzone supervisor email address." },
+        "autoAudioAlerts": { "type": "boolean", "description": "Enable audible alerts during camera detection." },
+        "autoWorkzoneWarning": { "type": "boolean", "description": "Enable proximity warnings for construction zones." },
+        "alertRadiusMeters": { "type": "integer", "description": "Proximity radius in meters (50-2000)." },
+        "sensitivityLevel": { "type": "integer", "description": "Camera detection sensitivity (1-3)." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp on creation." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp on update." }
+      },
+      "required": ["userId", "smsPhone", "emailAddress", "workzonePhone", "workzoneEmail", "autoAudioAlerts", "autoWorkzoneWarning", "alertRadiusMeters", "sensitivityLevel", "createdAt", "updatedAt"]
+    },
+    "DispatchLog": {
+      "title": "DispatchLog",
+      "description": "Audit log of dispatched SMS, Email, Workzone SOS, and PDF export actions.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "Owner Firebase Auth UID." },
+        "channel": { "type": "string", "enum": ["SMS", "EMAIL", "WORKZONE_SOS", "PDF_EXPORT"], "description": "Notification or export channel." },
+        "recipient": { "type": "string", "description": "Target phone, email, or authority label." },
+        "subject": { "type": "string", "description": "Alert subject or report title." },
+        "messageSummary": { "type": "string", "description": "Summary of dispatched alert payload." },
+        "latitude": { "type": "number", "description": "GPS latitude at dispatch time." },
+        "longitude": { "type": "number", "description": "GPS longitude at dispatch time." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp on creation." }
+      },
+      "required": ["userId", "channel", "recipient", "subject", "messageSummary", "latitude", "longitude", "createdAt"]
+    },
+    "SafeTripRecord": {
+      "title": "SafeTripRecord",
+      "description": "Recorded rerouted trip avoiding high-severity road hazard zones.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "Owner Firebase Auth UID." },
+        "originLabel": { "type": "string", "description": "Origin sector label." },
+        "destinationLabel": { "type": "string", "description": "Destination sector label." },
+        "directDistanceMeters": { "type": "integer", "description": "Direct route distance in meters." },
+        "reroutedDistanceMeters": { "type": "integer", "description": "Safe detour distance in meters." },
+        "hazardsAvoided": { "type": "integer", "description": "Number of hazards bypassed." },
+        "safetyScore": { "type": "integer", "description": "Route safety score (0-100)." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp on creation." }
+      },
+      "required": ["userId", "originLabel", "destinationLabel", "directDistanceMeters", "reroutedDistanceMeters", "hazardsAvoided", "safetyScore", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/hazards/{hazardId}": {
+      "schema": { "$ref": "#/entities/RoadHazard" },
+      "description": "Collaborative road hazard markers shared across authenticated drivers."
+    },
+    "/users/{userId}/alert_configs/{configId}": {
+      "schema": { "$ref": "#/entities/AlertConfig" },
+      "description": "User-scoped emergency SMS/email configuration and detection preferences."
+    },
+    "/users/{userId}/dispatch_logs/{logId}": {
+      "schema": { "$ref": "#/entities/DispatchLog" },
+      "description": "User-scoped audit trail of emergency SMS/email dispatches and PDF exports."
+    },
+    "/users/{userId}/trips/{tripId}": {
+      "schema": { "$ref": "#/entities/SafeTripRecord" },
+      "description": "User-scoped rerouting trip history and safety scores."
+    }
+  }
+}

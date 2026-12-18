@@ -1,0 +1,6 @@
+{
+  "name": "VigieRoute",
+  "description": "Détection en temps réel des nids-de-poule par caméra, carte collaborative des dangers, contournement de trajet, alertes chantiers, tableau de bord sécurité et export PDF.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

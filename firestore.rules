@@ -1,0 +1,200 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global Safety Net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isValidHazard(data) {
+      return data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
+             data.type in ['POTHOLE', 'WORKZONE', 'SUBSIDENCE', 'DEBRIS'] &&
+             data.severity in ['LOW', 'MODERATE', 'SEVERE', 'CRITICAL'] &&
+             data.status in ['ACTIVE', 'RESOLVED'] &&
+             data.visibility == 'PUBLIC' &&
+             data.latitude is number && data.latitude >= -90 && data.latitude <= 90 &&
+             data.longitude is number && data.longitude >= -180 && data.longitude <= 180 &&
+             data.roadName is string && data.roadName.size() >= 1 && data.roadName.size() <= 120 &&
+             data.description is string && data.description.size() <= 300 &&
+             data.confidence is int && data.confidence >= 0 && data.confidence <= 100 &&
+             data.confirmations is int && data.confirmations >= 1 && data.confirmations <= 100000 &&
+             data.source in ['CAMERA_AUTO', 'MANUAL_REPORT', 'SENSOR_IMPACT'];
+    }
+
+    function isValidAlertConfig(data) {
+      return data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
+             data.smsPhone is string && data.smsPhone.size() <= 32 &&
+             data.emailAddress is string && data.emailAddress.size() <= 120 &&
+             data.workzonePhone is string && data.workzonePhone.size() <= 32 &&
+             data.workzoneEmail is string && data.workzoneEmail.size() <= 120 &&
+             data.autoAudioAlerts is bool &&
+             data.autoWorkzoneWarning is bool &&
+             data.alertRadiusMeters is int && data.alertRadiusMeters >= 50 && data.alertRadiusMeters <= 2000 &&
+             data.sensitivityLevel is int && data.sensitivityLevel >= 1 && data.sensitivityLevel <= 3;
+    }
+
+    function isValidDispatchLog(data) {
+      return data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
+             data.channel in ['SMS', 'EMAIL', 'WORKZONE_SOS', 'PDF_EXPORT'] &&
+             data.recipient is string && data.recipient.size() >= 1 && data.recipient.size() <= 120 &&
+             data.subject is string && data.subject.size() >= 1 && data.subject.size() <= 160 &&
+             data.messageSummary is string && data.messageSummary.size() >= 1 && data.messageSummary.size() <= 500 &&
+             data.latitude is number && data.latitude >= -90 && data.latitude <= 90 &&
+             data.longitude is number && data.longitude >= -180 && data.longitude <= 180;
+    }
+
+    function isValidTrip(data) {
+      return data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
+             data.originLabel is string && data.originLabel.size() >= 1 && data.originLabel.size() <= 120 &&
+             data.destinationLabel is string && data.destinationLabel.size() >= 1 && data.destinationLabel.size() <= 120 &&
+             data.directDistanceMeters is int && data.directDistanceMeters >= 0 && data.directDistanceMeters <= 10000000 &&
+             data.reroutedDistanceMeters is int && data.reroutedDistanceMeters >= 0 && data.reroutedDistanceMeters <= 10000000 &&
+             data.hazardsAvoided is int && data.hazardsAvoided >= 0 && data.hazardsAvoided <= 10000 &&
+             data.safetyScore is int && data.safetyScore >= 0 && data.safetyScore <= 100;
+    }
+
+    // Collaborative non-PII road hazard markers
+    match /hazards/{hazardId} {
+      allow get: if isSignedIn() && isValidId(hazardId) &&
+                    (existing().visibility == 'PUBLIC' || existing().userId == request.auth.uid);
+
+      allow list: if isSignedIn() &&
+                     (existing().visibility == 'PUBLIC' || existing().userId == request.auth.uid);
+
+      allow create: if isSignedIn() &&
+                       isValidId(hazardId) &&
+                       incoming().userId == request.auth.uid &&
+                       incoming().keys().hasAll([
+                         'userId', 'type', 'severity', 'status', 'visibility',
+                         'latitude', 'longitude', 'roadName', 'description',
+                         'confidence', 'confirmations', 'source', 'createdAt', 'updatedAt'
+                       ]) &&
+                       incoming().keys().hasOnly([
+                         'userId', 'type', 'severity', 'status', 'visibility',
+                         'latitude', 'longitude', 'roadName', 'description',
+                         'confidence', 'confirmations', 'source', 'createdAt', 'updatedAt'
+                       ]) &&
+                       incoming().createdAt is timestamp && incoming().createdAt <= request.time &&
+                       incoming().updatedAt is timestamp && incoming().updatedAt <= request.time &&
+                       isValidHazard(incoming());
+
+      allow update: if isSignedIn() &&
+                       isValidId(hazardId) &&
+                       isValidHazard(incoming()) &&
+                       existing().status != 'RESOLVED' &&
+                       incoming().userId == existing().userId &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().updatedAt is timestamp && incoming().updatedAt <= request.time &&
+                       (
+                         // Action 1: Owner updates severity, status, roadName, or description
+                         (existing().userId == request.auth.uid &&
+                          incoming().diff(existing()).affectedKeys().hasOnly(['severity', 'status', 'roadName', 'description', 'updatedAt'])) ||
+                         // Action 2: Driver confirms an active hazard (+1 confirmation)
+                         (existing().visibility == 'PUBLIC' &&
+                          incoming().confirmations == existing().confirmations + 1 &&
+                          incoming().diff(existing()).affectedKeys().hasOnly(['confirmations', 'updatedAt']))
+                       );
+
+      allow delete: if isSignedIn() && isValidId(hazardId) && existing().userId == request.auth.uid;
+    }
+
+    // User-isolated private PII (SMS/email recipients), dispatch logs, and trips
+    match /users/{userId} {
+      match /alert_configs/{configId} {
+        allow get: if isOwner(userId) && isValidId(configId);
+        allow list: if isOwner(userId);
+        allow create: if isOwner(userId) &&
+                         isValidId(configId) &&
+                         incoming().userId == userId &&
+                         incoming().keys().hasAll([
+                           'userId', 'smsPhone', 'emailAddress', 'workzonePhone', 'workzoneEmail',
+                           'autoAudioAlerts', 'autoWorkzoneWarning', 'alertRadiusMeters',
+                           'sensitivityLevel', 'createdAt', 'updatedAt'
+                         ]) &&
+                         incoming().keys().hasOnly([
+                           'userId', 'smsPhone', 'emailAddress', 'workzonePhone', 'workzoneEmail',
+                           'autoAudioAlerts', 'autoWorkzoneWarning', 'alertRadiusMeters',
+                           'sensitivityLevel', 'createdAt', 'updatedAt'
+                         ]) &&
+                         incoming().createdAt is timestamp && incoming().createdAt <= request.time &&
+                         incoming().updatedAt is timestamp && incoming().updatedAt <= request.time &&
+                         isValidAlertConfig(incoming());
+        allow update: if isOwner(userId) &&
+                         isValidId(configId) &&
+                         isValidAlertConfig(incoming()) &&
+                         incoming().userId == existing().userId &&
+                         incoming().createdAt == existing().createdAt &&
+                         incoming().updatedAt is timestamp && incoming().updatedAt <= request.time &&
+                         incoming().diff(existing()).affectedKeys().hasOnly([
+                           'smsPhone', 'emailAddress', 'workzonePhone', 'workzoneEmail',
+                           'autoAudioAlerts', 'autoWorkzoneWarning', 'alertRadiusMeters',
+                           'sensitivityLevel', 'updatedAt'
+                         ]);
+        allow delete: if isOwner(userId) && isValidId(configId);
+      }
+
+      match /dispatch_logs/{logId} {
+        allow get: if isOwner(userId) && isValidId(logId);
+        allow list: if isOwner(userId);
+        allow create: if isOwner(userId) &&
+                         isValidId(logId) &&
+                         incoming().userId == userId &&
+                         incoming().keys().hasAll([
+                           'userId', 'channel', 'recipient', 'subject',
+                           'messageSummary', 'latitude', 'longitude', 'createdAt'
+                         ]) &&
+                         incoming().keys().hasOnly([
+                           'userId', 'channel', 'recipient', 'subject',
+                           'messageSummary', 'latitude', 'longitude', 'createdAt'
+                         ]) &&
+                         incoming().createdAt is timestamp && incoming().createdAt <= request.time &&
+                         isValidDispatchLog(incoming());
+        allow update: if false;
+        allow delete: if isOwner(userId) && isValidId(logId);
+      }
+
+      match /trips/{tripId} {
+        allow get: if isOwner(userId) && isValidId(tripId);
+        allow list: if isOwner(userId);
+        allow create: if isOwner(userId) &&
+                         isValidId(tripId) &&
+                         incoming().userId == userId &&
+                         incoming().keys().hasAll([
+                           'userId', 'originLabel', 'destinationLabel',
+                           'directDistanceMeters', 'reroutedDistanceMeters',
+                           'hazardsAvoided', 'safetyScore', 'createdAt'
+                         ]) &&
+                         incoming().keys().hasOnly([
+                           'userId', 'originLabel', 'destinationLabel',
+                           'directDistanceMeters', 'reroutedDistanceMeters',
+                           'hazardsAvoided', 'safetyScore', 'createdAt'
+                         ]) &&
+                         incoming().createdAt is timestamp && incoming().createdAt <= request.time &&
+                         isValidTrip(incoming());
+        allow update: if false;
+        allow delete: if isOwner(userId) && isValidId(tripId);
+      }
+    }
+  }
+}

@@ -1,0 +1,19 @@
+<resources>
+    <string name="app_name">VigieRoute</string>
+    <string name="app_tagline">SURVEILLANCE ROUTIÈRE &amp; SÉCURITÉ CHANTIER</string>
+    <string name="auth_title">POSTE DE CONTRÔLE VIGIEROUTE</string>
+    <string name="auth_subtitle">Connectez votre compte opérateur Google pour accéder à la détection caméra en temps réel, à la carte collaborative des dangers et aux alertes chantiers.</string>
+    <string name="auth_sign_in_google">Connexion avec Google</string>
+    <string name="nav_scanner">Radar Caméra</string>
+    <string name="nav_map">Carte &amp; Trajet</string>
+    <string name="nav_dashboard">Statistiques</string>
+    <string name="nav_alerts">Alertes &amp; PDF</string>
+    <string name="cd_banner_chantier">Bannière de chantier routier VigieRoute</string>
+    <string name="cd_sign_out">Déconnexion opérateur</string>
+    <string name="cd_audio_toggle">Activer ou couper les alertes sonores</string>
+    <string name="cd_manual_report">Signaler un danger routier</string>
+    <string name="cd_sos_workzone">Alerter le chantier d\'un danger imminent</string>
+    <string name="cd_zoom_in">Zoom avant sur la carte</string>
+    <string name="cd_zoom_out">Zoom arrière sur la carte</string>
+    <string name="cd_center_gps">Recentrer sur la position GPS</string>
+</resources>
